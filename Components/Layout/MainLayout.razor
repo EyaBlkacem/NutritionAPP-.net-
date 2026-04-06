@@ -1,0 +1,20 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <nav class="sidebar">
+        <div class="brand">
+            <span class="brand-icon">🥗</span>
+            <span class="brand-name">Nutrition<em>App</em></span>
+        </div>
+        <ul class="nav-links">
+            <li><NavLink href="/" Match="NavLinkMatch.All"><span class="icon">⌂</span> Tableau de bord</NavLink></li>
+            <li><NavLink href="/ingredients"><span class="icon">🧂</span> Ingrédients</NavLink></li>
+            <li><NavLink href="/recettes"><span class="icon">📖</span> Recettes</NavLink></li>
+            <li><NavLink href="/analytiques"><span class="icon">📊</span> Analytiques</NavLink></li>
+        </ul>
+    </nav>
+
+    <main class="main-content">
+        @Body
+    </main>
+</div>

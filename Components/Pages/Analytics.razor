@@ -1,0 +1,137 @@
+@page "/analytiques"
+@rendermode InteractiveServer
+@inject NutritionApp.Services.NutritionDataService DS
+@using NutritionApp.Models
+
+<PageTitle>Analytiques – NutritionApp</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Analytiques</h1>
+        <p class="subtitle">Analyse nutritionnelle de vos recettes</p>
+    </div>
+</div>
+
+<!-- KPIs -->
+<div class="stat-grid">
+    <div class="stat-card accent">
+        <div class="stat-icon">🔥</div>
+        <div class="stat-value">@(DS.Recipes.Any() ? DS.Recipes.Max(r => r.TotalCalories).ToString("F0") : "–")</div>
+        <div class="stat-label">Kcal max (recette)</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">🌿</div>
+        <div class="stat-value">@(DS.Recipes.Any() ? DS.Recipes.Min(r => r.TotalCalories).ToString("F0") : "–")</div>
+        <div class="stat-label">Kcal min (recette)</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">⚖️</div>
+        <div class="stat-value">@(DS.Recipes.Any() ? DS.Recipes.Average(r => r.CaloriesPerServing).ToString("F0") : "–")</div>
+        <div class="stat-label">Kcal moy. / portion</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon">🍴</div>
+        <div class="stat-value">@(DS.Recipes.Any() ? DS.Recipes.Average(r => r.Servings).ToString("F1") : "–")</div>
+        <div class="stat-label">Portions moy.</div>
+    </div>
+</div>
+
+<div class="analytics-grid">
+    <!-- Répartition par catégorie -->
+    <div class="analytics-card">
+        <h3>Recettes par catégorie</h3>
+        @{
+            var byCategory = DS.GetRecipesByCategory();
+            var totalCat = byCategory.Values.Sum();
+        }
+        @foreach (var (cat, count) in byCategory.OrderByDescending(x => x.Value))
+        {
+            var pct = totalCat > 0 ? (count * 100.0 / totalCat) : 0;
+            <div class="bar-row">
+                <div class="bar-label">@CategoryLabel(cat)</div>
+                <div class="bar-track">
+                    <div class="bar-fill cat-@cat.ToString().ToLower()" style="width: @pct.ToString("F0")%"></div>
+                </div>
+                <div class="bar-value">@count <span>(@pct.ToString("F0")%)</span></div>
+            </div>
+        }
+        @if (!byCategory.Any()) { <p class="empty">Aucune donnée.</p> }
+    </div>
+
+    <!-- Répartition par type de cuisine -->
+    <div class="analytics-card">
+        <h3>Recettes par type de cuisine</h3>
+        @{
+            var byCuisine = DS.GetRecipesByCuisine();
+            var totalCui = byCuisine.Values.Sum();
+        }
+        @foreach (var (cuisine, count) in byCuisine.OrderByDescending(x => x.Value))
+        {
+            var pct = totalCui > 0 ? (count * 100.0 / totalCui) : 0;
+            <div class="bar-row">
+                <div class="bar-label">@cuisine</div>
+                <div class="bar-track">
+                    <div class="bar-fill cuisine-@cuisine.ToString().ToLower()" style="width: @pct.ToString("F0")%"></div>
+                </div>
+                <div class="bar-value">@count <span>(@pct.ToString("F0")%)</span></div>
+            </div>
+        }
+        @if (!byCuisine.Any()) { <p class="empty">Aucune donnée.</p> }
+    </div>
+
+    <!-- Calories moyennes par cuisine -->
+    <div class="analytics-card wide">
+        <h3>Calories moyennes par type de cuisine</h3>
+        @{
+            var avgCal = DS.GetAvgCaloriesByCuisine();
+            var maxCal = avgCal.Values.Any() ? avgCal.Values.Max() : 1;
+        }
+        @foreach (var (cuisine, avg) in avgCal.OrderByDescending(x => x.Value))
+        {
+            var pct = maxCal > 0 ? (avg / maxCal * 100) : 0;
+            <div class="bar-row">
+                <div class="bar-label">@cuisine</div>
+                <div class="bar-track">
+                    <div class="bar-fill heat" style="width: @pct.ToString("F0")%; opacity: @(0.4 + pct / 100.0 * 0.6)"></div>
+                </div>
+                <div class="bar-value">@avg.ToString("F0") <span>kcal moy.</span></div>
+            </div>
+        }
+        @if (!avgCal.Any()) { <p class="empty">Aucune donnée.</p> }
+    </div>
+
+    <!-- Top recettes caloriques -->
+    <div class="analytics-card wide">
+        <h3>Top recettes par calories totales</h3>
+        <table class="data-table">
+            <thead>
+                <tr><th>Recette</th><th>Catégorie</th><th>Cuisine</th><th>Portions</th><th>Total kcal</th><th>Kcal/pers.</th></tr>
+            </thead>
+            <tbody>
+                @foreach (var r in DS.Recipes.OrderByDescending(r => r.TotalCalories).Take(10))
+                {
+                    <tr>
+                        <td><strong>@r.Name</strong></td>
+                        <td>@CategoryLabel(r.Category)</td>
+                        <td>@r.CuisineType</td>
+                        <td>@r.Servings</td>
+                        <td><span class="cal-badge">@r.TotalCalories.ToString("F0")</span></td>
+                        <td>@r.CaloriesPerServing.ToString("F0")</td>
+                    </tr>
+                }
+                @if (!DS.Recipes.Any()) { <tr><td colspan="6" class="empty">Aucune recette.</td></tr> }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    string CategoryLabel(MealCategory c) => c switch
+    {
+        MealCategory.PetitDejeuner => "Petit-déjeuner",
+        MealCategory.Dejeuner => "Déjeuner",
+        MealCategory.Diner => "Dîner",
+        MealCategory.Dessert => "Dessert",
+        _ => c.ToString()
+    };
+}

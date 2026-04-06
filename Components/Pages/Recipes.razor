@@ -1,0 +1,251 @@
+@page "/recettes"
+@rendermode InteractiveServer
+@inject NutritionApp.Services.NutritionDataService DS
+@using NutritionApp.Models
+
+<PageTitle>Recettes – NutritionApp</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Recettes</h1>
+        <p class="subtitle">Gérez votre carnet de recettes</p>
+    </div>
+    <button class="btn-primary" @onclick="OpenAdd">+ Nouvelle recette</button>
+</div>
+
+<!-- Filtres -->
+<div class="filters">
+    <input class="form-input" placeholder="🔍 Rechercher..." @bind="search" @bind:event="oninput" />
+    <select class="form-input" @bind="filterCategory">
+        <option value="">Toutes catégories</option>
+        @foreach (MealCategory c in Enum.GetValues<MealCategory>())
+        {
+            <option value="@c">@CategoryLabel(c)</option>
+        }
+    </select>
+    <select class="form-input" @bind="filterCuisine">
+        <option value="">Tous types</option>
+        @foreach (CuisineType t in Enum.GetValues<CuisineType>())
+        {
+            <option value="@t">@t</option>
+        }
+    </select>
+</div>
+
+<!-- Formulaire modal -->
+@if (showForm)
+{
+    <div class="modal-backdrop" @onclick="CloseForm">
+        <div class="modal modal-lg" @onclick:stopPropagation>
+            <h2>@(isEditing ? "Modifier la recette" : "Nouvelle recette")</h2>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Nom de la recette</label>
+                    <input class="form-input" @bind="form.Name" placeholder="ex: Couscous tunisien" />
+                </div>
+                <div class="form-group">
+                    <label>Nombre de personnes</label>
+                    <input class="form-input" type="number" min="1" @bind="form.Servings" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Description</label>
+                <textarea class="form-input" rows="2" @bind="form.Description" placeholder="Description courte..."></textarea>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Catégorie</label>
+                    <select class="form-input" @bind="form.Category">
+                        @foreach (MealCategory c in Enum.GetValues<MealCategory>())
+                        {
+                            <option value="@c">@CategoryLabel(c)</option>
+                        }
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Type de cuisine</label>
+                    <select class="form-input" @bind="form.CuisineType">
+                        @foreach (CuisineType t in Enum.GetValues<CuisineType>())
+                        {
+                            <option value="@t">@t</option>
+                        }
+                    </select>
+                </div>
+            </div>
+
+            <!-- Ingrédients de la recette -->
+            <div class="section-title small">Ingrédients</div>
+            @foreach (var ri in form.Ingredients)
+            {
+                <div class="ingredient-row">
+                    <select class="form-input" value="@ri.IngredientId" @onchange="e => ChangeIngredient(ri, e)">
+                        <option value="">-- Choisir --</option>
+                        @foreach (var ing in DS.Ingredients.OrderBy(i => i.Name))
+                        {
+                            <option value="@ing.Id">@ing.Name (@ing.Unit)</option>
+                        }
+                    </select>
+                    <input class="form-input qty" type="number" min="0" step="0.5"
+                           placeholder="Qté" @bind="ri.Quantity" />
+                    <span class="cal-inline">
+                        @((ri.Ingredient?.CaloriesPerUnit * ri.Quantity ?? 0).ToString("F0")) kcal
+                    </span>
+                    <button class="btn-icon btn-danger" @onclick="() => RemoveIngredientRow(ri)">✕</button>
+                </div>
+            }
+            <button class="btn-secondary small" @onclick="AddIngredientRow">+ Ajouter un ingrédient</button>
+
+            <div class="calorie-preview">
+                Total : <strong>@form.Ingredients.Sum(ri => (ri.Ingredient?.CaloriesPerUnit ?? 0) * ri.Quantity).ToString("F0") kcal</strong>
+                &nbsp;|&nbsp;
+                Par portion : <strong>@(form.Servings > 0 ? (form.Ingredients.Sum(ri => (ri.Ingredient?.CaloriesPerUnit ?? 0) * ri.Quantity) / form.Servings).ToString("F0") : "–") kcal</strong>
+            </div>
+
+            <div class="form-actions">
+                <button class="btn-secondary" @onclick="CloseForm">Annuler</button>
+                <button class="btn-primary" @onclick="Save">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Detail modal -->
+@if (detailRecipe != null)
+{
+    <div class="modal-backdrop" @onclick="() => detailRecipe = null">
+        <div class="modal modal-lg" @onclick:stopPropagation>
+            <div class="detail-header">
+                <div>
+                    <span class="tag">@CategoryLabel(detailRecipe.Category)</span>
+                    <span class="tag tag-cuisine">@detailRecipe.CuisineType</span>
+                </div>
+                <h2>@detailRecipe.Name</h2>
+                <p class="detail-desc">@detailRecipe.Description</p>
+            </div>
+            <div class="detail-meta">
+                <span>👥 @detailRecipe.Servings personnes</span>
+                <span>🔥 @detailRecipe.TotalCalories.ToString("F0") kcal total</span>
+                <span>🍽️ @detailRecipe.CaloriesPerServing.ToString("F0") kcal / pers.</span>
+            </div>
+            <div class="section-title small">Ingrédients</div>
+            <table class="data-table">
+                <thead><tr><th>Ingrédient</th><th>Quantité</th><th>Calories</th></tr></thead>
+                <tbody>
+                    @foreach (var ri in detailRecipe.Ingredients)
+                    {
+                        <tr>
+                            <td>@ri.Ingredient?.Name</td>
+                            <td>@ri.Quantity @ri.Ingredient?.Unit</td>
+                            <td><span class="cal-badge">@((ri.Ingredient?.CaloriesPerUnit * ri.Quantity ?? 0).ToString("F0")) kcal</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <div class="form-actions">
+                <button class="btn-secondary" @onclick="() => detailRecipe = null">Fermer</button>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Liste des recettes -->
+<div class="recipe-grid">
+    @foreach (var recipe in Filtered)
+    {
+        <div class="rg-card">
+            <div class="rg-top">
+                <span class="tag">@CategoryLabel(recipe.Category)</span>
+                <span class="tag tag-cuisine">@recipe.CuisineType</span>
+            </div>
+            <div class="rg-name">@recipe.Name</div>
+            <div class="rg-desc">@recipe.Description</div>
+            <div class="rg-cal">
+                <div class="rg-cal-main">@recipe.TotalCalories.ToString("F0") <span>kcal</span></div>
+                <div class="rg-cal-per">@recipe.CaloriesPerServing.ToString("F0") kcal / @recipe.Servings pers.</div>
+            </div>
+            <div class="rg-actions">
+                <button class="btn-icon" @onclick="() => detailRecipe = recipe" title="Voir">👁️</button>
+                <button class="btn-icon" @onclick="() => OpenEdit(recipe)" title="Modifier">✏️</button>
+                <button class="btn-icon btn-danger" @onclick="() => DS.DeleteRecipe(recipe.Id)" title="Supprimer">🗑️</button>
+            </div>
+        </div>
+    }
+    @if (!Filtered.Any())
+    {
+        <div class="empty-state">Aucune recette trouvée.</div>
+    }
+</div>
+
+@code {
+    string search = "";
+    string filterCategory = "";
+    string filterCuisine = "";
+    bool showForm, isEditing;
+    Recipe form = new();
+    Recipe? detailRecipe;
+
+    IEnumerable<Recipe> Filtered => DS.Recipes.Where(r =>
+        (string.IsNullOrEmpty(search) || r.Name.Contains(search, StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrEmpty(filterCategory) || r.Category.ToString() == filterCategory) &&
+        (string.IsNullOrEmpty(filterCuisine) || r.CuisineType.ToString() == filterCuisine));
+
+    string CategoryLabel(MealCategory c) => c switch
+    {
+        MealCategory.PetitDejeuner => "Petit-déjeuner",
+        MealCategory.Dejeuner => "Déjeuner",
+        MealCategory.Diner => "Dîner",
+        MealCategory.Dessert => "Dessert",
+        _ => c.ToString()
+    };
+
+    void OpenAdd()
+    {
+        form = new Recipe { Servings = 4 };
+        isEditing = false;
+        showForm = true;
+    }
+
+    void OpenEdit(Recipe r)
+    {
+        form = new Recipe
+        {
+            Id = r.Id, Name = r.Name, Description = r.Description,
+            Servings = r.Servings, Category = r.Category, CuisineType = r.CuisineType,
+            Ingredients = r.Ingredients.Select(ri => new RecipeIngredient
+            {
+                IngredientId = ri.IngredientId, Ingredient = ri.Ingredient, Quantity = ri.Quantity
+            }).ToList()
+        };
+        isEditing = true;
+        showForm = true;
+    }
+
+    void AddIngredientRow()
+    {
+        form.Ingredients.Add(new RecipeIngredient());
+    }
+
+    void RemoveIngredientRow(RecipeIngredient ri) => form.Ingredients.Remove(ri);
+
+    void ChangeIngredient(RecipeIngredient ri, ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            ri.IngredientId = id;
+            ri.Ingredient = DS.Ingredients.FirstOrDefault(i => i.Id == id);
+        }
+    }
+
+    void Save()
+    {
+        if (string.IsNullOrWhiteSpace(form.Name)) return;
+        if (isEditing) DS.UpdateRecipe(form);
+        else DS.AddRecipe(form);
+        CloseForm();
+    }
+
+    void CloseForm() => showForm = false;
+}

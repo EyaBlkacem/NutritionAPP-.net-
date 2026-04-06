@@ -1,0 +1,118 @@
+@page "/ingredients"
+@rendermode InteractiveServer
+@inject NutritionApp.Services.NutritionDataService DS
+@using NutritionApp.Models
+
+<PageTitle>Ingrédients – NutritionApp</PageTitle>
+
+<div class="page-header">
+    <div>
+        <h1>Ingrédients</h1>
+        <p class="subtitle">Base de données des valeurs caloriques</p>
+    </div>
+    <button class="btn-primary" @onclick="OpenAdd">+ Ajouter</button>
+</div>
+
+@if (showForm)
+{
+    <div class="modal-backdrop" @onclick="CloseForm">
+        <div class="modal" @onclick:stopPropagation>
+            <h2>@(isEditing ? "Modifier l'ingrédient" : "Nouvel ingrédient")</h2>
+            <div class="form-group">
+                <label>Nom</label>
+                <input class="form-input" @bind="formIngredient.Name" placeholder="ex: Tomate" />
+            </div>
+            <div class="form-group">
+                <label>Calories par unité</label>
+                <input class="form-input" type="number" step="0.01" @bind="formIngredient.CaloriesPerUnit" />
+            </div>
+            <div class="form-group">
+                <label>Unité</label>
+                <select class="form-input" @bind="formIngredient.Unit">
+                    <option value="g">g (gramme)</option>
+                    <option value="ml">ml (millilitre)</option>
+                    <option value="pièce">pièce</option>
+                    <option value="cuillère">cuillère à soupe</option>
+                </select>
+            </div>
+            <div class="form-actions">
+                <button class="btn-secondary" @onclick="CloseForm">Annuler</button>
+                <button class="btn-primary" @onclick="SaveIngredient">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+}
+
+<div class="search-bar">
+    <input class="form-input" placeholder="🔍 Rechercher un ingrédient..." @bind="search" @bind:event="oninput" />
+</div>
+
+<div class="table-wrapper">
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Nom</th>
+                <th>Calories / unité</th>
+                <th>Unité</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var ing in Filtered)
+            {
+                <tr>
+                    <td><strong>@ing.Name</strong></td>
+                    <td>
+                        <span class="cal-badge">@ing.CaloriesPerUnit.ToString("F2") kcal</span>
+                    </td>
+                    <td>@ing.Unit</td>
+                    <td class="actions">
+                        <button class="btn-icon" title="Modifier" @onclick="() => OpenEdit(ing)">✏️</button>
+                        <button class="btn-icon btn-danger" title="Supprimer" @onclick="() => Delete(ing.Id)">🗑️</button>
+                    </td>
+                </tr>
+            }
+            @if (!Filtered.Any())
+            {
+                <tr><td colspan="4" class="empty">Aucun ingrédient trouvé.</td></tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    string search = "";
+    bool showForm = false;
+    bool isEditing = false;
+    Ingredient formIngredient = new();
+
+    IEnumerable<Ingredient> Filtered =>
+        DS.Ingredients.Where(i => string.IsNullOrWhiteSpace(search) ||
+            i.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(i => i.Name);
+
+    void OpenAdd()
+    {
+        formIngredient = new Ingredient();
+        isEditing = false;
+        showForm = true;
+    }
+
+    void OpenEdit(Ingredient ing)
+    {
+        formIngredient = new Ingredient { Id = ing.Id, Name = ing.Name, CaloriesPerUnit = ing.CaloriesPerUnit, Unit = ing.Unit };
+        isEditing = true;
+        showForm = true;
+    }
+
+    void SaveIngredient()
+    {
+        if (string.IsNullOrWhiteSpace(formIngredient.Name)) return;
+        if (isEditing) DS.UpdateIngredient(formIngredient);
+        else DS.AddIngredient(formIngredient);
+        CloseForm();
+    }
+
+    void Delete(Guid id) => DS.DeleteIngredient(id);
+    void CloseForm() => showForm = false;
+}
